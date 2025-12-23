@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>極・ぐつぐつ！おでん沈め</title>
+    <style>
+        :root {
+            --wood-color: #5d4037;
+            --soup-color: #e6b422;
+        }
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: "Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+            background-color: #fffaf0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 450px;
+            text-align: center;
+        }
+        canvas {
+            border: 12px solid var(--wood-color);
+            border-radius: 15px;
+            background: radial-gradient(circle, #f4d03f 0%, #e6b422 100%);
+            cursor: pointer;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            width: 100%;
+            touch-action: none;
+        }
+        .ui-panel {
+            display: flex;
+            justify-content: space-around;
+            margin-bottom: 10px;
+            background: #5d4037;
+            color: white;
+            padding: 10px;
+            border-radius: 8px;
+            font-size: 18px;
+        }
+        .ad-container { margin: 20px 0; min-height: 250px; }
+        .privacy-policy {
+            margin-top: 40px;
+            font-size: 11px;
+            color: #777;
+            max-width: 600px;
+            line-height: 1.5;
+            text-align: left;
+            border-top: 1px dashed #ccc;
+            padding-top: 20px;
+        }
+        h1 { color: #8e44ad; margin-bottom: 15px; text-shadow: 1px 1px 2px #ccc; }
+        #startBtn {
+            padding: 12px 30px;
+            font-size: 20px;
+            background: #e74c3c;
+            color: white;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 4px #c0392b;
+            margin-top: 15px;
+        }
+        #startBtn:active { transform: translateY(2px); box-shadow: 0 2px #c0392b; }
+    </style>
+</head>
+<body>
+
+    <h1>極・ぐつぐつ！おでん沈め</h1>
+
+    <div id="game-container">
+        <div class="ui-panel">
+            <div>得点: <span id="score">0</span></div>
+            <div>時間: <span id="timer">30</span>s</div>
+        </div>
+        <canvas id="gameCanvas" width="400" height="500"></canvas>
+        <button id="startBtn">修行開始！</button>
+    </div>
+
+    <div class="ad-container">
+        <a href="https://px.a8.net/svt/ejp?a8mat=45FY5Z+44UE0I+25KS+6EU6P" rel="nofollow">
+        <img border="0" width="300" height="250" alt="" src="https://www29.a8.net/svt/bgt?aid=251006903250&wid=001&eno=01&mid=s00000010054001077000&mc=1"></a>
+        <img border="0" width="1" height="1" src="https://www12.a8.net/0.gif?a8mat=45FY5Z+44UE0I+25KS+6EU6P" alt="">
+    </div>
+
+    <div class="privacy-policy">
+        <strong>プライバシーポリシー</strong><br>
+        本ページでは、第三者配信による広告サービス（A8.net）を利用しています。これらの広告配信事業者は、ユーザーの興味に応じた商品やサービスの広告を表示するため、当サイトや他サイトへのアクセスに関する情報「Cookie」(氏名、住所、メールアドレス、電話番号は含まれません) を使用することがあります。Cookieを無効にする設定は各ブラウザのヘルプ等をご参照ください。
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const timerEl = document.getElementById('timer');
+        const startBtn = document.getElementById('startBtn');
+
+        let score = 0;
+        let timeLeft = 30;
+        let gameActive = false;
+        let ingredients = [];
+
+        // 具材データ
+        const ODEN_DATA = [
+            { char: '🍢', label: 'おでん', score: 10, speed: 2, size: 45 },
+            { char: '🥚', label: 'たまご', score: 10, speed: 1.5, size: 40 },
+            { char: '🧊', label: 'こんにゃく', score: 15, speed: 2.5, size: 38 },
+            { char: '🥢', label: 'ちくわ', score: 10, speed: 2.2, size: 42 },
+            { char: '🍞', label: 'はんぺん', score: 20, speed: 3.5, size: 45 },
+            { char: '🎈', label: '餅巾着', score: 25, speed: 1.8, size: 40 },
+            { char: '➰', label: '牛すじ', score: 50, speed: 4.5, size: 30 }, // レア
+            { char: '⚪', label: '大根', score: 10, speed: 1.2, size: 50 }
+        ];
+
+        class Oden {
+            constructor() { this.reset(); this.y = Math.random() * canvas.height; }
+            reset() {
+                const data = ODEN_DATA[Math.floor(Math.random() * ODEN_DATA.length)];
+                this.char = data.char;
+                this.baseScore = data.score;
+                this.size = data.size;
+                this.x = Math.random() * (canvas.width - this.size);
+                this.y = canvas.height + 50;
+                this.speed = data.speed + Math.random();
+                this.sinkSpeed = 0;
+                this.opacity = 1;
+            }
+            update() {
+                if (this.sinkSpeed > 0) {
+                    this.y += this.sinkSpeed;
+                    this.sinkSpeed -= 0.8;
+                    this.opacity -= 0.05;
+                    if (this.opacity <= 0) this.reset();
+                } else {
+                    this.y -= this.speed;
+                }
+                if (this.y < -60) this.reset();
+            }
+            draw() {
+                ctx.globalAlpha = Math.max(0, this.opacity);
+                ctx.font = `${this.size}px Arial`;
+                ctx.fillText(this.char, this.x, this.y);
+                ctx.globalAlpha = 1.0;
+            }
+            hit(mx, my) {
+                if (mx > this.x && mx < this.x + this.size && my > this.y - this.size && my < this.y) {
+                    if (this.sinkSpeed === 0) {
+                        this.sinkSpeed = 15;
+                        return true;
+                    }
+                }
+                return false;
+            }
+        }
+
+        function spawnBubbles() {
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+            for(let i=0; i<3; i++) {
+                ctx.beginPath();
+                ctx.arc(Math.random()*canvas.width, Math.random()*canvas.height, Math.random()*8, 0, Math.PI*2);
+                ctx.fill();
+            }
+        }
+
+        function gameLoop() {
+            if (!gameActive) return;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            spawnBubbles();
+            ingredients.forEach(item => {
+                item.update();
+                item.draw();
+            });
+            requestAnimationFrame(gameLoop);
+        }
+
+        canvas.addEventListener('pointerdown', (e) => {
+            if (!gameActive) return;
+            const rect = canvas.getBoundingClientRect();
+            const mx = (e.clientX - rect.left) * (canvas.width / rect.width);
+            const my = (e.clientY - rect.top) * (canvas.height / rect.height);
+
+            ingredients.forEach(item => {
+                if (item.hit(mx, my)) {
+                    score += item.baseScore;
+                    scoreEl.textContent = score;
+                }
+            });
+        });
+
+        startBtn.addEventListener('click', () => {
+            if (gameActive) return;
+            gameActive = true;
+            score = 0;
+            timeLeft = 30;
+            scoreEl.textContent = score;
+            startBtn.style.visibility = 'hidden';
+            ingredients = Array.from({ length: 8 }, () => new Oden());
+            
+            const timerInterval = setInterval(() => {
+                timeLeft--;
+                timerEl.textContent = timeLeft;
+                if (timeLeft <= 0) {
+                    clearInterval(timerInterval);
+                    gameActive = false;
+                    startBtn.style.visibility = 'visible';
+                    startBtn.textContent = 'もう一度修行する';
+                    alert(`【修行完了】\nスコア: ${score}\nあなたは「立派な板前」です！`);
+                }
+            }, 1000);
+            gameLoop();
+        });
+
+        // 初回メッセージ
+        ctx.fillStyle = '#5d4037';
+        ctx.textAlign = 'center';
+        ctx.font = '24px "Hiragino Kaku Gothic ProN"';
+        ctx.fillText('浮いてくる具材を', 200, 230);
+        ctx.fillText('タップして沈めろ！', 200, 270);
+    </script>
+</body>
+</html>
